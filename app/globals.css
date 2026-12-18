@@ -1,0 +1,39 @@
+@import '@fontsource/oswald/500.css';
+@import '@fontsource/oswald/600.css';
+@import '@fontsource/oswald/700.css';
+@import '@fontsource-variable/inter';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { --font-display: 'Oswald'; --font-body: 'Inter Variable'; }
+html { scroll-behavior: smooth; }
+body { @apply bg-cream text-ink antialiased font-sans; }
+h1, h2, h3, .font-display { font-family: var(--font-display), Impact, sans-serif; }
+:focus-visible { outline: 3px solid #D92525; outline-offset: 2px; }
+
+@layer components {
+  .container-x { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-6 py-3 text-sm font-semibold uppercase tracking-wide transition-all duration-300; }
+  .btn-red { @apply bg-brand-red text-white hover:bg-brand-red-dark hover:-translate-y-0.5 hover:shadow-lg hover:shadow-red-900/30; }
+  .btn-navy { @apply bg-navy text-white hover:bg-navy-600 hover:-translate-y-0.5 hover:shadow-lg; }
+  .btn-outline-light { @apply border-2 border-white/80 text-white hover:bg-white hover:text-navy; }
+  .btn-outline-navy { @apply border-2 border-navy text-navy hover:bg-navy hover:text-white; }
+  .eyebrow { @apply inline-block bg-brand-red text-white text-[11px] font-semibold uppercase tracking-[0.18em] px-3 py-1 rounded-sm; }
+}
+
+/* Scroll reveal */
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); transition-delay: var(--d, 0ms); }
+.reveal.in { opacity: 1; transform: none; }
+.no-js .reveal { opacity: 1; transform: none; }
+
+@keyframes kenburns { from { transform: scale(1.02); } to { transform: scale(1.14) translate(-1.2%, -1%); } }
+.kenburns { animation: kenburns 16s ease-out both; }
+@keyframes spark-rise { 0% { transform: translateY(0) scale(1); opacity: 0; } 10% { opacity: 1; } 100% { transform: translateY(-110vh) translateX(var(--dx, 20px)) scale(.3); opacity: 0; } }
+.spark { position: absolute; bottom: -10px; width: 3px; height: 3px; border-radius: 9999px; background: #ffb347; box-shadow: 0 0 8px 2px rgba(255,140,40,.8); animation: spark-rise var(--t, 7s) linear infinite; animation-delay: var(--delay, 0s); }
+@keyframes scroll-cue { 0%, 100% { transform: translateY(0); opacity: .4; } 50% { transform: translateY(8px); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  .reveal { opacity: 1; transform: none; }
+}
