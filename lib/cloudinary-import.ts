@@ -1,5 +1,36 @@
 import { db, schema } from '@/db';
+import dns from 'node:dns';
+import net from 'node:net';
 import { cloudName } from './storage';
+
+// Windows / some ISPs: IPv6 or slow first-connect attempts make Node's fetch fail with a bare "fetch failed".
+try { dns.setDefaultResultOrder('ipv4first'); (net as any).setDefaultAutoSelectFamilyAttemptTimeout?.(2000); } catch {}
+
+function explain(e: any, host: string): string {
+  const c = e?.cause?.errors?.[0] ?? e?.cause ?? e;
+  const code = c?.code || '';
+  const hints: Record<string, string> = {
+    ENOTFOUND: 'DNS lookup failed. Check your internet/DNS (try switching to 8.8.8.8) or that a VPN/firewall is not blocking it.',
+    EAI_AGAIN: 'DNS lookup failed. Check your internet connection.',
+    ETIMEDOUT: 'Connection timed out. A firewall, VPN, antivirus or weak network is blocking ' + host + '.',
+    ECONNREFUSED: 'Connection refused. A firewall or proxy is blocking ' + host + '.',
+    ECONNRESET: 'Connection was reset. Try again, or disable VPN/antivirus web shield for a moment.',
+    UND_ERR_CONNECT_TIMEOUT: 'Connection timed out. A firewall, VPN, antivirus or weak network is blocking ' + host + '.',
+    UNABLE_TO_GET_ISSUER_CERT_LOCALLY: 'SSL certificate not trusted (antivirus HTTPS scanning or corporate proxy).',
+    SELF_SIGNED_CERT_IN_CHAIN: 'SSL certificate not trusted (antivirus HTTPS scanning or corporate proxy).',
+    CERT_HAS_EXPIRED: 'SSL certificate error. Check your computer date/time.',
+  };
+  return `Could not reach ${host} [${code || 'no code'}] ${c?.message || ''}. ${hints[code] || ''}`.trim();
+}
+
+async function cldFetch(url: string, init: RequestInit): Promise<Response> {
+  const host = new URL(url).host; let last: any;
+  for (let i = 0; i < 3; i++) {
+    try { return await fetch(url, { ...init, signal: AbortSignal.timeout(30000) }); }
+    catch (e) { last = e; await new Promise((r) => setTimeout(r, 1000 * (i + 1))); }
+  }
+  throw new Error(explain(last, host));
+}
 
 type CldResource = { public_id: string; format: string; version: number; resource_type: string; bytes: number; width?: number; height?: number; created_at: string; secure_url: string; asset_folder?: string };
 
@@ -10,7 +41,7 @@ async function listResources(type: 'image' | 'video', prefix: string): Promise<C
     const qs = new URLSearchParams({ max_results: '500', type: 'upload' });
     if (prefix) qs.set('prefix', prefix);
     if (cursor) qs.set('next_cursor', cursor);
-    const r = await fetch(`https://api.cloudinary.com/v1_1/${cloudName()}/resources/${type}?${qs}`, { headers: { Authorization: auth } });
+    const r = await cldFetch(`https://api.cloudinary.com/v1_1/${cloudName()}/resources/${type}?${qs}`, { headers: { Authorization: auth } });
     if (!r.ok) {
       const t = await r.text().catch(() => '');
       throw new Error(r.status === 401 ? 'Cloudinary rejected the API key/secret. Check CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.' : `Cloudinary error ${r.status}: ${t.slice(0, 160)}`);

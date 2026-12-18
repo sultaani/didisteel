@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "db:push": "drizzle-kit push",
+    "db:check": "tsx scripts/db-check.ts",
     "db:seed": "tsx db/seed.ts",
     "db:setup": "drizzle-kit push && tsx db/seed.ts",
     "import:cloudinary": "tsx scripts/import-cloudinary.ts"

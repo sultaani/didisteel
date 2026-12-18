@@ -10,7 +10,13 @@ export const metadata = { title: 'Admin | Di Di Steel', robots: { index: false, 
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const s = await requireAdmin();
-  const unread = await db.$count(schema.contactMessages, eq(schema.contactMessages.isRead, false));
+  // A failing badge count must never lock the admin out of the panel.
+  let unread = 0;
+  try {
+    unread = await db.$count(schema.contactMessages, eq(schema.contactMessages.isRead, false));
+  } catch (e) {
+    console.error('[admin] unread count failed:', (e as any)?.cause?.message || (e as Error).message);
+  }
   const b = await getBusiness();
   return <Shell unread={unread} email={s.email} logout={logoutAction} name={b.businessName} logoUrl={b.logoUrl}>{children}</Shell>;
 }
