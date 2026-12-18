@@ -12,14 +12,26 @@ export default function MediaPickerModal({ open, onClose, onSelect, multiple = f
   const [sel, setSel] = useState<MediaItem[]>([]);
   const [uploading, setUploading] = useState<{ pct: number; error?: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [total, setTotal] = useState(0); const [err, setErr] = useState('');
+  const reqId = useRef(0); const sentinel = useRef<HTMLDivElement>(null); const scroller = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (p: number, query: string, replace: boolean) => {
-    setLoading(true);
-    const r = await fetch(`/api/admin/media?page=${p}&limit=36${kind !== 'any' ? `&kind=${kind}` : ''}${query ? `&q=${encodeURIComponent(query)}` : ''}`);
-    const j = await r.json(); setLoading(false);
-    if (!r.ok) return;
-    setItems((prev) => (replace ? j.items : [...prev, ...j.items])); setPage(j.page); setPages(j.pages);
+    const id = ++reqId.current; setLoading(true); setErr('');
+    try {
+      const r = await fetch(`/api/admin/media?page=${p}&limit=48${kind !== 'any' ? `&kind=${kind}` : ''}${query ? `&q=${encodeURIComponent(query)}` : ''}`);
+      const j = await r.json().catch(() => ({}));
+      if (id !== reqId.current) return;
+      if (!r.ok) { setErr(j?.error || `Could not load files (error ${r.status}).`); return; }
+      setItems((prev) => { const base = replace ? [] : prev; const seen = new Set(base.map((x) => x.id)); return [...base, ...j.items.filter((x: MediaItem) => !seen.has(x.id))]; });
+      setPage(j.page); setPages(j.pages); setTotal(j.total);
+    } catch { if (id === reqId.current) setErr('Network problem while loading files.'); }
+    finally { if (id === reqId.current) setLoading(false); }
   }, [kind]);
+  useEffect(() => {
+    const el = sentinel.current; if (!el || !open) return;
+    const io = new IntersectionObserver((e) => { if (e[0].isIntersecting && !loading && !err && page < pages) load(page + 1, q, false); }, { root: scroller.current, rootMargin: '300px' });
+    io.observe(el); return () => io.disconnect();
+  }, [open, loading, err, page, pages, q, load, items.length]);
 
   useEffect(() => { if (open) { setSel([]); setUploading([]); setQ(''); load(1, '', true); } }, [open, load]);
   useEffect(() => { if (!open) return; const t = setTimeout(() => load(1, q, true), 250); return () => clearTimeout(t); }, [q]); // eslint-disable-line
@@ -68,7 +80,9 @@ export default function MediaPickerModal({ open, onClose, onSelect, multiple = f
             ))}
           </div>
         )}
-        <div className="flex-1 overflow-auto p-3">
+        <div ref={scroller} className="flex-1 overflow-auto p-3">
+          <p className="text-xs text-gray-500 mb-2">Showing {items.length} of {total} {kind === 'image' ? 'photo(s)' : kind === 'video' ? 'video(s)' : 'file(s)'}{kind === 'image' ? ' (videos are not shown here because this field needs a photo)' : ''}</p>
+          {err && <p className="text-sm text-red-600 mb-2">{err}</p>}
           {items.length === 0 && !loading && <p className="text-center text-gray-500 py-16 text-sm">No media yet. Use “Upload from device”.</p>}
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
             {items.map((m) => {
@@ -81,7 +95,7 @@ export default function MediaPickerModal({ open, onClose, onSelect, multiple = f
               );
             })}
           </div>
-          {page < pages && <div className="text-center mt-4"><button type="button" onClick={() => load(page + 1, q, false)} className="text-sm text-navy underline">{loading ? 'Loading…' : 'Load more'}</button></div>}
+          {page < pages && <div ref={sentinel} className="text-center mt-4"><button type="button" onClick={() => load(page + 1, q, false)} className="text-sm text-navy underline">{loading ? 'Loading…' : err ? 'Retry' : 'Load more'}</button></div>}
         </div>
         <div className="p-3 border-t flex items-center justify-between gap-2">
           <span className="text-sm text-gray-500">{sel.length} selected</span>

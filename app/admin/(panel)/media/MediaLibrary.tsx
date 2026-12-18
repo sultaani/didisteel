@@ -18,14 +18,26 @@ export default function MediaLibrary({ initial, total, cloudinary }: { initial: 
   const ref = useRef<HTMLInputElement>(null);
   const uploading = jobs.some((j) => !j.done && !j.error);
 
+  const reqId = useRef(0); const sentinel = useRef<HTMLDivElement>(null); const [loadErr, setLoadErr] = useState('');
   const load = useCallback(async (p: number, f: string, replace: boolean) => {
-    setLoading(true);
+    const id = ++reqId.current; setLoading(true); setLoadErr('');
     const qs = new URLSearchParams({ page: String(p), limit: '60' });
     if (f === 'image' || f === 'video') qs.set('kind', f); else if (f === 'featured' || f === 'hidden') qs.set('filter', f);
-    const r = await fetch(`/api/admin/media?${qs}`); const j = await r.json(); setLoading(false);
-    if (!r.ok) return;
-    setItems((prev) => (replace ? j.items : [...prev, ...j.items])); setPage(j.page); setCount(j.total);
+    try {
+      const r = await fetch(`/api/admin/media?${qs}`); const j = await r.json().catch(() => ({}));
+      if (id !== reqId.current) return; // a newer request replaced this one
+      if (!r.ok) { setLoadErr(j?.error || `Could not load files (error ${r.status}). Try again.`); return; }
+      setItems((prev) => { const base = replace ? [] : prev; const seen = new Set(base.map((x) => x.id)); return [...base, ...j.items.filter((x: MediaItem) => !seen.has(x.id))]; });
+      setPage(j.page); setCount(j.total);
+    } catch { if (id === reqId.current) setLoadErr('Network problem while loading files. Try again.'); }
+    finally { if (id === reqId.current) setLoading(false); }
   }, []);
+  // load the next page automatically when the bottom of the grid comes into view
+  useEffect(() => {
+    const el = sentinel.current; if (!el) return;
+    const io = new IntersectionObserver((e) => { if (e[0].isIntersecting && !loading && !loadErr && items.length < count) load(page + 1, filter, false); }, { rootMargin: '400px' });
+    io.observe(el); return () => io.disconnect();
+  }, [items.length, count, loading, loadErr, page, filter, load]);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } load(1, filter, true); }, [filter, load]);
 
@@ -112,7 +124,7 @@ export default function MediaLibrary({ initial, total, cloudinary }: { initial: 
           <button disabled={!picked.size || pending} onClick={() => bulk('delete')} className="px-2.5 py-1.5 rounded bg-brand-red disabled:opacity-40">Delete</button>
         </div>
       )}
-      <p className="text-sm text-gray-600 mb-2">{count} file(s). Tap a file to edit it, hide it from the gallery, or feature it on the home page.</p>
+      <p className="text-sm text-gray-600 mb-2">Showing {items.length} of {count} file(s). Tap a file to edit it, hide it from the gallery, or feature it on the home page.</p>
       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2">
         {items.map((m) => (
           <button key={m.id} type="button" onClick={() => (selectMode ? toggle(m.id) : setSel({ ...m }))} className={`relative aspect-square rounded-lg overflow-hidden border-2 bg-gray-200 ${picked.has(m.id) || sel?.id === m.id ? 'border-brand-red' : 'border-transparent'}`}>
@@ -124,7 +136,8 @@ export default function MediaLibrary({ initial, total, cloudinary }: { initial: 
           </button>
         ))}
       </div>
-      {items.length < count && <div className="text-center mt-5"><button onClick={() => load(page + 1, filter, false)} disabled={loading} className="px-5 py-2 rounded-lg border bg-white text-sm text-navy font-medium">{loading ? 'Loading…' : 'Load more'}</button></div>}
+      {loadErr && <p className="text-sm text-red-600 mt-3 text-center">{loadErr}</p>}
+      {items.length < count && <div ref={sentinel} className="text-center mt-5"><button onClick={() => load(page + 1, filter, false)} disabled={loading} className="px-5 py-2 rounded-lg border bg-white text-sm text-navy font-medium">{loading ? 'Loading…' : loadErr ? 'Retry' : 'Load more'}</button></div>}
 
       {sel && (
         <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4" onClick={() => setSel(null)}>
